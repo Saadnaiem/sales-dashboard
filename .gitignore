@@ -1,0 +1,17 @@
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+
+# Node (future usage placeholder)
+node_modules/
+
+# Python caches (if experimentation scripts are added)
+__pycache__/
+*.pyc
+
+# Build artifacts
+/dist
+/build

@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sales Performance Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.0/papaparse.min.js"></script>
+    <!-- Library for reading Excel files -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #111827;
+            color: #e5e7eb;
+        }
+        .chart-container, .table-container, .ai-container {
+            background-color: #1f2937;
+            padding: 1.5rem;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+        .kpi-card {
+            background-color: #1f2937;
+            padding: 1.5rem;
+            border-radius: 0.75rem;
+            text-align: center;
+            border: 1px solid #374151;
+        }
+        .kpi-value {
+            font-size: 1.875rem; /* Decreased font size */
+            font-weight: 700;
+            color: #ffffff;
+        }
+        .kpi-label {
+            font-size: 1rem;
+            color: #9ca3af;
+        }
+        .growth-positive {
+            color: #22c55e;
+        }
+        .growth-negative {
+            color: #ef4444;
+        }
+        #upload-container {
+            border: 2px dashed #4b5563;
+            border-radius: 0.75rem;
+            padding: 3rem;
+            text-align: center;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        #upload-container:hover {
+            background-color: #374151;
+        }
+        #file-input {
+            display: none;
+        }
+        .pareto-highlight {
+            background-color: rgba(34, 197, 94, 0.15); /* Faint green for the top 80% */
+        }
+        .gemini-button {
+            background-color: #4f46e5;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            border: none;
+        }
+        .gemini-button:hover {
+            background-color: #4338ca;
+        }
+         .gemini-button:disabled {
+            background-color: #374151;
+            cursor: not-allowed;
+        }
+    </style>
+    <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
+</head>
+<body class="p-4 sm:p-6 md:p-8">
+
+    <div class="max-w-7xl mx-auto">
+        <header class="mb-8">
+            <h1 class="text-4xl font-bold text-white text-center">Sales Performance Dashboard</h1>
+            <p class="text-center text-gray-400 mt-2">Dynamic analysis of 2023 vs. 2024 sales data.</p>
+        </header>
+
+        <!-- File Upload Section -->
+        <div id="upload-section" class="mb-8">
+            <label for="file-input" id="upload-container">
+                <svg class="mx-auto h-12 w-12 text-gray-400" stroke="currentColor" fill="none" viewBox="0 0 48 48" aria-hidden="true">
+                    <path d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <p class="mt-2 text-lg text-gray-300"><span class="font-semibold text-indigo-400">Upload an Excel or CSV file</span> or drag and drop</p>
+                <p id="file-name" class="mt-1 text-sm text-gray-500"></p>
+                <input type="file" id="file-input" accept=".csv, .xlsx, .xls, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel">
+            </label>
+        </div>
+
+        <!-- Dashboard Content -->
+        <main id="dashboard-content" class="hidden">
+            <!-- Main KPIs -->
+            <section class="grid grid-cols-2 md:grid-cols-4 gap-6 mb-8">
+                <div class="kpi-card">
+                    <p class="kpi-label">2023 Sales</p>
+                    <p id="total-2023" class="kpi-value">$0</p>
+                </div>
+                <div class="kpi-card">
+                    <p class="kpi-label">2024 Sales</p>
+                    <p id="total-2024" class="kpi-value">$0</p>
+                </div>
+                 <div class="kpi-card">
+                    <p class="kpi-label">2023 Profit</p>
+                    <p id="profit-2023" class="kpi-value">$0</p>
+                </div>
+                <div class="kpi-card">
+                    <p class="kpi-label">2024 Profit</p>
+                    <p id="profit-2024" class="kpi-value">$0</p>
+                </div>
+                <div class="kpi-card">
+                    <p class="kpi-label">Sales YoY Growth</p>
+                    <p id="yoy-growth" class="kpi-value">0%</p>
+                </div>
+                 <div class="kpi-card">
+                    <p class="kpi-label">Profit YoY Growth</p>
+                    <p id="profit-yoy-growth" class="kpi-value">0%</p>
+                </div>
+                <div class="kpi-card">
+                    <p class="kpi-label">2023 Gross Margin</p>
+                    <p id="gm-2023" class="kpi-value">0%</p>
+                </div>
+                <div class="kpi-card">
+                    <p class="kpi-label">2024 Gross Margin</p>
+                    <p id="gm-2024" class="kpi-value">0%</p>
+                </div>
+            </section>
+
+            <!-- Main Charts -->
+            <section class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                <div class="chart-container h-96">
+                    <h2 class="text-xl font-semibold mb-4 text-white">Top 10 E-COMM Categories (2023 vs 2024)</h2>
+                    <canvas id="topCategoriesChart"></canvas>
+                </div>
+                <div class="chart-container h-96">
+                    <h2 class="text-xl font-semibold mb-4 text-white">Top 5 Brands (2023 vs 2024)</h2>
+                    <canvas id="topBrandsChart"></canvas>
+                </div>
+                <div class="chart-container col-span-1 lg:col-span-2 h-[500px]">
+                    <h2 class="text-xl font-semibold mb-4 text-white">Top 10 Products (2023 vs 2024)</h2>
+                    <canvas id="topProductsChart"></canvas>
+                </div>
+            </section>
+            
+            <!-- Baby & Child Deep Dive Section -->
+            <section id="baby-child-analysis" class="mt-12 pt-8 border-t-2 border-gray-700">
+                <h2 class="text-3xl font-bold text-white text-center mb-8">In-Depth Analysis: Baby & Child Category</h2>
+                 <!-- Baby & Child KPIs -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-6 mb-8">
+                    <div class="kpi-card">
+                        <p class="kpi-label">B&C 2023 Sales</p>
+                        <p id="bc-total-2023" class="kpi-value">$0</p>
+                    </div>
+                    <div class="kpi-card">
+                        <p class="kpi-label">B&C 2024 Sales</p>
+                        <p id="bc-total-2024" class="kpi-value">$0</p>
+                    </div>
+                     <div class="kpi-card">
+                        <p class="kpi-label">B&C 2023 Profit</p>
+                        <p id="bc-profit-2023" class="kpi-value">$0</p>
+                    </div>
+                    <div class="kpi-card">
+                        <p class="kpi-label">B&C 2024 Profit</p>
+                        <p id="bc-profit-2024" class="kpi-value">$0</p>
+                    </div>
+                    <div class="kpi-card">
+                        <p class="kpi-label">B&C Sales YoY</p>
+                        <p id="bc-yoy-growth" class="kpi-value">0%</p>
+                    </div>
+                     <div class="kpi-card">
+                        <p class="kpi-label">B&C Profit YoY</p>
+                        <p id="bc-profit-yoy-growth" class="kpi-value">0%</p>
+                    </div>
+                    <div class="kpi-card">
+                        <p class="kpi-label">B&C 2023 Margin</p>
+                        <p id="bc-gm-2023" class="kpi-value">0%</p>
+                    </div>
+                    <div class="kpi-card">
+                        <p class="kpi-label">B&C 2024 Margin</p>
+                        <p id="bc-gm-2024" class="kpi-value">0%</p>
+                    </div>
+                </div>
+                 <!-- Baby & Child Charts -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                    <div class="chart-container h-96">
+                        <h3 class="text-xl font-semibold mb-4 text-white">Performance by Sub-Group</h3>
+                        <canvas id="bcSubGroupChart"></canvas>
+                    </div>
+                    <div class="chart-container h-96">
+                        <h3 class="text-xl font-semibold mb-4 text-white">Top 10 Brands in Category</h3>
+                        <canvas id="bcTopBrandsChart"></canvas>
+                    </div>
+                </div>
+                <!-- Pareto Table -->
+                <div class="table-container col-span-1 lg:col-span-2">
+                    <h3 class="text-xl font-semibold mb-4 text-white">Pareto Analysis (80/20 Rule) for Products</h3>
+                    <div class="overflow-auto max-h-[600px]">
+                        <table class="w-full text-sm text-left text-gray-300">
+                            <thead class="text-xs text-gray-400 uppercase bg-gray-700 sticky top-0">
+                                <tr>
+                                    <th scope="col" class="px-6 py-3">Product Description</th>
+                                    <th scope="col" class="px-6 py-3">2024 Sales</th>
+                                    <th scope="col" class="px-6 py-3">Contribution %</th>
+                                    <th scope="col" class="px-6 py-3">Cumulative %</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pareto-table-body">
+                                <!-- Rows will be inserted here by JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="pareto-insights" class="mt-4 p-4 bg-gray-800 rounded-lg text-center text-gray-300">
+                        <!-- Insights will be inserted here -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- Inaccurate Data Table Section -->
+            <section id="inaccurate-data-section" class="mt-12 pt-8 border-t-2 border-gray-700">
+                <div class="table-container col-span-1 lg:col-span-2">
+                    <h3 class="text-xl font-semibold mb-4 text-white">Inaccurate Data (Cost > Selling Price)</h3>
+                    <div class="overflow-auto max-h-[600px]">
+                        <table class="w-full text-sm text-left text-gray-300">
+                            <thead class="text-xs text-gray-400 uppercase bg-gray-700 sticky top-0">
+                                <tr>
+                                    <th scope="col" class="px-6 py-3">Product Description</th>
+                                    <th scope="col" class="px-6 py-3">Cost</th>
+                                    <th scope="col" class="px-6 py-3">SP 2023</th>
+                                    <th scope="col" class="px-6 py-3">SP 2024</th>
+                                </tr>
+                            </thead>
+                            <tbody id="inaccurate-data-table-body">
+                                <!-- Rows will be inserted here by JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                     <div id="inaccurate-data-insights" class="mt-4 p-4 bg-gray-800 rounded-lg text-center text-gray-300">
+                        <!-- Insights will be inserted here -->
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+    const fileInput = document.getElementById('file-input');
+        const uploadContainer = document.getElementById('upload-container');
+        const fileNameDisplay = document.getElementById('file-name');
+        const uploadSection = document.getElementById('upload-section');
+        const dashboardContent = document.getElementById('dashboard-content');
+        
+        const chartInstances = {};
+        let allData = [];
+
+        fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+        // Attempt auto-load of default CSV if present (works when hosting the repo with Book4.csv included)
+        window.addEventListener('DOMContentLoaded', () => {
+            fetch('Book4.csv', { cache: 'no-store' })
+                .then(resp => {
+                    if (!resp.ok) throw new Error('No default CSV');
+                    return resp.text();
+                })
+                .then(text => {
+                    // Parse CSV text via Papa (header assumed)
+                    Papa.parse(text, {
+                        header: true,
+                        skipEmptyLines: true,
+                        dynamicTyping: true,
+                        complete: (results) => {
+                            if (results.data && results.data.length > 0) {
+                                processData(results.data);
+                            }
+                        }
+                    });
+                })
+                .catch(() => {/* Silent fail; user can upload manually */});
+        });
+
+        uploadContainer.addEventListener('dragover', (e) => { e.preventDefault(); uploadContainer.style.backgroundColor = '#374151'; });
+        uploadContainer.addEventListener('dragleave', () => { uploadContainer.style.backgroundColor = 'transparent'; });
+        uploadContainer.addEventListener('drop', (e) => { e.preventDefault(); uploadContainer.style.backgroundColor = 'transparent'; handleFile(e.dataTransfer.files[0]); });
+
+        function handleFile(file) {
+            if (!file) return;
+            fileNameDisplay.textContent = file.name;
+            const fileExtension = file.name.split('.').pop().toLowerCase();
+            if (fileExtension === 'csv') parseCSV(file);
+            else if (['xlsx', 'xls'].includes(fileExtension)) parseExcel(file);
+            else alert('Unsupported file format. Please upload a CSV or Excel file.');
+        }
+
+        function parseCSV(file) {
+            Papa.parse(file, {
+                header: true, skipEmptyLines: true, dynamicTyping: true,
+                complete: (results) => processData(results.data),
+                error: (error) => { console.error('Error parsing CSV:', error); alert('An error occurred while parsing the CSV file.'); }
+            });
+        }
+        
+        function parseExcel(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+                    processData(XLSX.utils.sheet_to_json(worksheet));
+                } catch (error) { console.error('Error parsing Excel file:', error); alert('An error occurred while parsing the Excel file.'); }
+            };
+            reader.onerror = (error) => { console.error('File could not be read:', error); alert('File could not be read.'); };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function processData(data) {
+            uploadSection.classList.add('hidden');
+            dashboardContent.classList.remove('hidden');
+            
+            const trimmedData = data.map(row => {
+                const newRow = {};
+                for (const key in row) {
+                    newRow[key.trim()] = row[key];
+                }
+                return newRow;
+            });
+
+            const cleanedData = trimmedData.map(row => {
+                const qty2023 = parseFloat(row['2023 QTY']) || 0;
+                const qty2024 = parseFloat(row['2024 QTY']) || 0;
+                const cost = parseFloat(row['COST']) || 0;
+                const val2023 = parseFloat(row['2023 VALUE']) || 0;
+                const val2024 = parseFloat(row['2024 VALUE']) || 0;
+                
+                const profit2023 = val2023 - (qty2023 * cost);
+                const profit2024 = val2024 - (qty2024 * cost);
+
+                return { 
+                    ...row, 
+                    '2023 VALUE': val2023, 
+                    '2024 VALUE': val2024,
+                    'profit2023': profit2023,
+                    'profit2024': profit2024
+                };
+            });
+            allData = cleanedData;
+            updateKPIs(cleanedData);
+            updateTopCategoriesChart(cleanedData);
+            updateTopBrandsChart(cleanedData);
+            updateTopProductsChart(cleanedData);
+            updateBabyAndChildAnalysis(cleanedData);
+            updateInaccurateDataTable(cleanedData);
+        }
+
+        function formatNumberAbbreviated(num) {
+            if (num === null || num === undefined) return '$0';
+            const sign = num < 0 ? '-' : '';
+            const absNum = Math.abs(num);
+            if (absNum >= 1e9) return `${sign}$${(absNum / 1e9).toFixed(2)}B`;
+            if (absNum >= 1e6) return `${sign}$${(absNum / 1e6).toFixed(2)}M`;
+            if (absNum >= 1e3) return `${sign}$${(absNum / 1e3).toFixed(1)}K`;
+            return `${sign}$${absNum.toFixed(0)}`;
+        }
+
+        function updateKPIs(data) {
+            const total2023 = data.reduce((sum, row) => sum + row['2023 VALUE'], 0);
+            const total2024 = data.reduce((sum, row) => sum + row['2024 VALUE'], 0);
+            const profit2023 = data.reduce((sum, row) => sum + row.profit2023, 0);
+            const profit2024 = data.reduce((sum, row) => sum + row.profit2024, 0);
+            
+            const salesGrowth = total2023 === 0 ? 0 : ((total2024 - total2023) / total2023) * 100;
+            const profitGrowth = profit2023 === 0 ? 0 : ((profit2024 - profit2023) / profit2023) * 100;
+            const gm2023 = total2023 === 0 ? 0 : (profit2023 / total2023) * 100;
+            const gm2024 = total2024 === 0 ? 0 : (profit2024 / total2024) * 100;
+
+            document.getElementById('total-2023').textContent = formatNumberAbbreviated(total2023);
+            document.getElementById('total-2024').textContent = formatNumberAbbreviated(total2024);
+            document.getElementById('profit-2023').textContent = formatNumberAbbreviated(profit2023);
+            document.getElementById('profit-2024').textContent = formatNumberAbbreviated(profit2024);
+
+            const yoyGrowthEl = document.getElementById('yoy-growth');
+            yoyGrowthEl.textContent = `${salesGrowth.toFixed(2)}%`;
+            yoyGrowthEl.classList.toggle('growth-positive', salesGrowth >= 0);
+            yoyGrowthEl.classList.toggle('growth-negative', salesGrowth < 0);
+            
+            const profitYoyGrowthEl = document.getElementById('profit-yoy-growth');
+            profitYoyGrowthEl.textContent = `${profitGrowth.toFixed(2)}%`;
+            profitYoyGrowthEl.classList.toggle('growth-positive', profitGrowth >= 0);
+            profitYoyGrowthEl.classList.toggle('growth-negative', profitGrowth < 0);
+
+            document.getElementById('gm-2023').textContent = `${gm2023.toFixed(2)}%`;
+            document.getElementById('gm-2024').textContent = `${gm2024.toFixed(2)}%`;
+        }
+
+        function getComparisonData(data, key, n) {
+            const aggregation = data.reduce((acc, row) => {
+                const itemKey = row[key] || 'Unknown';
+                if (!acc[itemKey]) acc[itemKey] = { val2023: 0, val2024: 0 };
+                acc[itemKey].val2023 += row['2023 VALUE'];
+                acc[itemKey].val2024 += row['2024 VALUE'];
+                return acc;
+            }, {});
+            let sorted = Object.entries(aggregation).sort(([, a], [, b]) => b.val2024 - a.val2024);
+            if (n) sorted = sorted.slice(0, n);
+            return sorted;
+        }
+
+        function updateTopCategoriesChart(data) {
+            const topData = getComparisonData(data, 'E-COMM CATEGORY', 10);
+            createComparisonChart('topCategoriesChart', 'bar', topData);
+        }
+
+        function updateTopBrandsChart(data) {
+            const topData = getComparisonData(data, 'Brand', 5);
+            createComparisonChart('topBrandsChart', 'bar', topData);
+        }
+
+        function updateTopProductsChart(data) {
+            const topData = getComparisonData(data, 'Description', 10);
+            createComparisonChart('topProductsChart', 'horizontalBar', topData);
+        }
+
+        function updateBabyAndChildAnalysis(data) {
+            const bcData = data.filter(row => row['E-COMM CATEGORY'] === 'BABY & CHILD');
+            
+            // Sales
+            const total2023 = bcData.reduce((sum, row) => sum + row['2023 VALUE'], 0);
+            const total2024 = bcData.reduce((sum, row) => sum + row['2024 VALUE'], 0);
+            const salesGrowth = total2023 === 0 ? 0 : ((total2024 - total2023) / total2023) * 100;
+
+            // Profit
+            const profit2023 = bcData.reduce((sum, row) => sum + row.profit2023, 0);
+            const profit2024 = bcData.reduce((sum, row) => sum + row.profit2024, 0);
+            const profitGrowth = profit2023 === 0 ? 0 : ((profit2024 - profit2023) / profit2023) * 100;
+
+            // Gross Margin
+            const gm2023 = total2023 === 0 ? 0 : (profit2023 / total2023) * 100;
+            const gm2024 = total2024 === 0 ? 0 : (profit2024 / total2024) * 100;
+
+            // Update Sales KPIs
+            document.getElementById('bc-total-2023').textContent = formatNumberAbbreviated(total2023);
+            document.getElementById('bc-total-2024').textContent = formatNumberAbbreviated(total2024);
+            const yoyGrowthEl = document.getElementById('bc-yoy-growth');
+            yoyGrowthEl.textContent = `${salesGrowth.toFixed(2)}%`;
+            yoyGrowthEl.classList.toggle('growth-positive', salesGrowth >= 0);
+            yoyGrowthEl.classList.toggle('growth-negative', salesGrowth < 0);
+            
+            // Update Profit KPIs
+            document.getElementById('bc-profit-2023').textContent = formatNumberAbbreviated(profit2023);
+            document.getElementById('bc-profit-2024').textContent = formatNumberAbbreviated(profit2024);
+            const profitYoyGrowthEl = document.getElementById('bc-profit-yoy-growth');
+            profitYoyGrowthEl.textContent = `${profitGrowth.toFixed(2)}%`;
+            profitYoyGrowthEl.classList.toggle('growth-positive', profitGrowth >= 0);
+            profitYoyGrowthEl.classList.toggle('growth-negative', profitGrowth < 0);
+
+            // Update Gross Margin KPIs
+            document.getElementById('bc-gm-2023').textContent = `${gm2023.toFixed(2)}%`;
+            document.getElementById('bc-gm-2024').textContent = `${gm2024.toFixed(2)}%`;
+            
+            // Update Charts and Table
+            const subGroupData = getComparisonData(bcData, 'GROUP', null);
+            createComparisonChart('bcSubGroupChart', 'bar', subGroupData);
+            const topBrandsData = getComparisonData(bcData, 'Brand', 10);
+            createComparisonChart('bcTopBrandsChart', 'bar', topBrandsData);
+
+            updateParetoTable(bcData, total2024);
+        }
+        
+        function updateParetoTable(data, totalSales) {
+            const tableBody = document.getElementById('pareto-table-body');
+            const insightsEl = document.getElementById('pareto-insights');
+            tableBody.innerHTML = '';
+            insightsEl.innerHTML = '';
+            if (totalSales === 0) return;
+
+            const sortedProducts = data
+                .filter(p => p['2024 VALUE'] > 0)
+                .sort((a, b) => b['2024 VALUE'] - a['2024 VALUE']);
+
+            let cumulativePercentage = 0;
+            let inTop80 = true;
+            let top80ItemsCount = 0;
+            const top80Brands = new Set();
+
+            for (const product of sortedProducts) {
+                const sales = product['2024 VALUE'];
+                const contribution = (sales / totalSales) * 100;
+                cumulativePercentage += contribution;
+
+                const row = document.createElement('tr');
+                if (inTop80) {
+                    row.classList.add('pareto-highlight');
+                    top80ItemsCount++;
+                    top80Brands.add(product.Brand);
+                }
+                
+                row.innerHTML = `
+                    <td class="px-6 py-4">${product.Description}</td>
+                    <td class="px-6 py-4">${formatNumberAbbreviated(sales)}</td>
+                    <td class="px-6 py-4">${contribution.toFixed(2)}%</td>
+                    <td class="px-6 py-4">${cumulativePercentage.toFixed(2)}%</td>
+                `;
+                tableBody.appendChild(row);
+
+                if (cumulativePercentage >= 80 && inTop80) {
+                    inTop80 = false;
+                }
+            }
+            
+            insightsEl.innerHTML = `<p><strong class="text-white">Pareto Insight:</strong> The top 80% of sales in this category are generated by just <strong class="text-green-400">${top80ItemsCount}</strong> products from <strong class="text-green-400">${top80Brands.size}</strong> unique brands.</p>`;
+        }
+
+        function updateInaccurateDataTable(data) {
+            const tableBody = document.getElementById('inaccurate-data-table-body');
+            const insightsEl = document.getElementById('inaccurate-data-insights');
+            tableBody.innerHTML = '';
+            insightsEl.innerHTML = '';
+
+            const inaccurateItems = data.filter(row => {
+                const cost = parseFloat(row['COST']) || 0;
+                const qty2023 = parseFloat(row['2023 QTY']) || 0;
+                const val2023 = parseFloat(row['2023 VALUE']) || 0;
+                const qty2024 = parseFloat(row['2024 QTY']) || 0;
+                const val2024 = parseFloat(row['2024 VALUE']) || 0;
+
+                const sp2023 = qty2023 > 0 ? val2023 / qty2023 : 0;
+                const sp2024 = qty2024 > 0 ? val2024 / qty2024 : 0;
+
+                const is_inaccurate_2023 = qty2023 > 0 && cost > sp2023;
+                const is_inaccurate_2024 = qty2024 > 0 && cost > sp2024;
+
+                return is_inaccurate_2023 || is_inaccurate_2024;
+            });
+
+            if (inaccurateItems.length === 0) {
+                insightsEl.innerHTML = `<p class="text-green-400">No inaccurate data found where Cost > Selling Price.</p>`;
+                return;
+            }
+
+            for (const item of inaccurateItems) {
+                const cost = parseFloat(item['COST']) || 0;
+                const qty2023 = parseFloat(item['2023 QTY']) || 0;
+                const val2023 = parseFloat(item['2023 VALUE']) || 0;
+                const qty2024 = parseFloat(item['2024 QTY']) || 0;
+                const val2024 = parseFloat(item['2024 VALUE']) || 0;
+
+                const sp2023 = qty2023 > 0 ? (val2023 / qty2023) : 'N/A';
+                const sp2024 = qty2024 > 0 ? (val2024 / qty2024) : 'N/A';
+                
+                const sp2023Formatted = sp2023 !== 'N/A' ? `$${sp2023.toFixed(2)}` : 'N/A';
+                const sp2024Formatted = sp2024 !== 'N/A' ? `$${sp2024.toFixed(2)}` : 'N/A';
+
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="px-6 py-4">${item.Description}</td>
+                    <td class="px-6 py-4">$${cost.toFixed(2)}</td>
+                    <td class="px-6 py-4 ${sp2023 !== 'N/A' && cost > sp2023 ? 'text-red-400 font-bold' : ''}">${sp2023Formatted}</td>
+                    <td class="px-6 py-4 ${sp2024 !== 'N/A' && cost > sp2024 ? 'text-red-400 font-bold' : ''}">${sp2024Formatted}</td>
+                `;
+                tableBody.appendChild(row);
+            }
+            
+            insightsEl.innerHTML = `<p><strong class="text-red-400">${inaccurateItems.length}</strong> items found with a higher cost than selling price in at least one year.</p>`;
+        }
+
+        function createComparisonChart(canvasId, type, data) {
+            const labels = data.map(item => item[0]);
+            const values2023 = data.map(item => item[1].val2023);
+            const values2024 = data.map(item => item[1].val2024);
+
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            if (chartInstances[canvasId]) chartInstances[canvasId].destroy();
+
+            const isHorizontal = type === 'horizontalBar';
+            const chartType = isHorizontal ? 'bar' : type;
+            const options = {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { 
+                    legend: { 
+                        display: true, 
+                        labels: { 
+                            color: '#f9fafb', // Brighter legend color
+                            font: {
+                                size: 14,
+                                family: 'Inter, sans-serif'
+                            }
+                        } 
+                    }, 
+                    tooltip: { callbacks: { label: (context) => `${context.dataset.label}: ${formatNumberAbbreviated(context.raw)}` } }
+                },
+                scales: { 
+                    x: { 
+                        ticks: { 
+                            color: '#d1d5db', // Brighter tick color
+                            font: { family: 'Inter, sans-serif' }
+                        }, 
+                        grid: { color: '#374151' } 
+                    }, 
+                    y: { 
+                        ticks: { 
+                            color: '#d1d5db', // Brighter tick color
+                            font: { family: 'Inter, sans-serif' }
+                        }, 
+                        grid: { color: '#374151' } 
+                    } 
+                }
+            };
+            if (isHorizontal) {
+                options.indexAxis = 'y';
+                options.scales.x.ticks.callback = (value) => formatNumberAbbreviated(value).replace('$', '');
+            } else {
+                options.scales.y.ticks.callback = (value) => formatNumberAbbreviated(value).replace('$', '');
+            }
+            
+            const chartData = {
+                labels: labels,
+                datasets: [{
+                    label: '2023 Sales', data: values2023,
+                    backgroundColor: 'rgba(139, 92, 246, 0.7)', // Violet
+                    borderColor: 'rgba(139, 92, 246, 1)',
+                    borderWidth: 1
+                }, {
+                    label: '2024 Sales', data: values2024,
+                    backgroundColor: 'rgba(52, 211, 153, 0.7)', // Emerald
+                    borderColor: 'rgba(52, 211, 153, 1)',
+                    borderWidth: 1
+                }]
+            };
+            chartInstances[canvasId] = new Chart(ctx, { type: chartType, data: chartData, options: options });
+        }
+    </script>
+</body>
+</html>
+
+
